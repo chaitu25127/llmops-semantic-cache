@@ -24,4 +24,22 @@ def create_llm(settings: Settings) -> LLMClient:
             timeout=settings.llm_timeout_seconds,
             max_retries=settings.llm_max_retries,
         )
+    if provider == "openrouter":
+        if not settings.openrouter_api_key:
+            raise RuntimeError(
+                "LLM_PROVIDER=openrouter requires OPENROUTER_API_KEY to be set "
+                "(create a free key at https://openrouter.ai/keys; use LLM_PROVIDER=mock for the offline demo)."
+            )
+        extra_headers: dict[str, str] = {}
+        if settings.openrouter_site_url.strip():
+            extra_headers["HTTP-Referer"] = settings.openrouter_site_url.strip()
+        if settings.openrouter_app_title.strip():
+            extra_headers["X-Title"] = settings.openrouter_app_title.strip()
+        return OpenAICompatibleLLM(
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
+            timeout=settings.llm_timeout_seconds,
+            max_retries=settings.llm_max_retries,
+            extra_headers=extra_headers,
+        )
     raise ValueError(f"Unknown LLM_PROVIDER: {provider!r}")

@@ -56,6 +56,7 @@ async def health(request: Request) -> dict[str, Any]:
             "analytics_backend": analytics.backend if analytics is not None else "disabled",
             "analytics_init_error": analytics.init_error if analytics is not None else None,
             "llm_provider": settings.llm_provider,
+            "llm_model": settings.llm_model,
             "embedding_provider": settings.embedding_provider,
             "embedding_signature": request.app.state.embeddings.signature,
             "cache_enabled": settings.cache_enabled,

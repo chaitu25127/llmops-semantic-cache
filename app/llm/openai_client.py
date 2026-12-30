@@ -34,11 +34,14 @@ class OpenAICompatibleLLM(LLMClient):
         base_url: str = "https://api.openai.com/v1",
         timeout: float = 30.0,
         max_retries: int = 1,
+        extra_headers: dict[str, str] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self._url = f"{base_url.rstrip('/')}/chat/completions"
         self._api_key = api_key
         self._max_retries = max(0, int(max_retries))
+        # Extra headers (e.g. OpenRouter's HTTP-Referer / X-Title attribution headers).
+        self._extra_headers = {str(k): str(v) for k, v in (extra_headers or {}).items() if v}
         self._client = httpx.AsyncClient(timeout=timeout, transport=transport)
 
     async def complete(
@@ -49,7 +52,7 @@ class OpenAICompatibleLLM(LLMClient):
         temperature: float = 0.0,
     ) -> LLMResult:
         payload = {"model": model, "messages": messages, "temperature": temperature}
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", **self._extra_headers}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
 

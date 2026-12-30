@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,14 +41,33 @@ class Settings(BaseSettings):
     cache_max_entries_per_namespace: int = Field(default=1000, ge=1)
 
     # ── LLM provider (OpenAI-compatible chat completions) ────────────────
-    llm_provider: Literal["mock", "openai"] = "mock"
+    # mock       -> deterministic offline LLM
+    # openai     -> any OpenAI-compatible endpoint (OPENAI_BASE_URL / OPENAI_API_KEY)
+    # openrouter -> OpenRouter (https://openrouter.ai); defaults to free models
+    llm_provider: Literal["mock", "openai", "openrouter"] = "mock"
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
-    llm_model: str = "gpt-4o-mini"
+    # OpenRouter credentials / endpoint (OpenRouter is OpenAI-compatible).
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    # Optional attribution headers recommended by OpenRouter (HTTP-Referer / X-Title).
+    openrouter_site_url: str = ""
+    openrouter_app_title: str = "LLMOps Semantic Cache"
+    # Model name. Empty/unset resolves to "openrouter/free" for llm_provider=openrouter
+    # (auto-router across free models) and "gpt-4o-mini" for mock/openai.
+    llm_model: str = Field(default="", validate_default=True)
     llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
-    llm_timeout_seconds: float = Field(default=30.0, gt=0)
+    llm_timeout_seconds: float = Field(default=60.0, gt=0)
     llm_max_retries: int = Field(default=1, ge=0, le=5)
     mock_llm_delay_ms: int = Field(default=0, ge=0, le=60000)
+
+    @field_validator("llm_model", mode="before")
+    @classmethod
+    def _default_llm_model(cls, value: Any, info: ValidationInfo) -> Any:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            provider = info.data.get("llm_provider")
+            return "openrouter/free" if provider == "openrouter" else "gpt-4o-mini"
+        return value.strip() if isinstance(value, str) else value
 
     # ── Embedding provider ───────────────────────────────────────────────
     embedding_provider: Literal["mock", "sentence_transformers", "openai"] = "mock"
