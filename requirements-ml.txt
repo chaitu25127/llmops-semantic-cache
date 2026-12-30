@@ -1,0 +1,5 @@
+# Optional ML extras for real local embeddings (EMBEDDING_PROVIDER=sentence_transformers).
+# Installs PyTorch + sentence-transformers; a multi-hundred-MB download.
+# For a CPU-only PyTorch wheel inside Docker, the Dockerfile installs torch from
+# https://download.pytorch.org/whl/cpu before installing this file.
+sentence-transformers>=3.0,<7.0
