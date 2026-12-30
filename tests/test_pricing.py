@@ -52,6 +52,26 @@ def test_from_json_empty_or_none_uses_defaults():
     assert PricingTable.from_json("  ").price_for("gpt-4o-mini") == ModelPrice(0.15, 0.60)
 
 
+def test_openrouter_free_models_are_priced_at_zero():
+    table = PricingTable()
+    assert table.price_for("openrouter/free") == ModelPrice(0.0, 0.0)
+    assert table.price_for("z-ai/glm-5.3:free") == ModelPrice(0.0, 0.0)
+    assert table.price_for("google/gemma-4-31b-it:free") == ModelPrice(0.0, 0.0)
+    assert table.estimate_cost("openrouter/free", 10_000, 5_000) == 0.0
+
+    # Non-free variants of the same model still use the default (or configured) price.
+    assert table.price_for("z-ai/glm-5.3") == table.price_for("default")
+
+
+def test_pricing_json_can_impute_paid_equivalent_for_free_models():
+    # e.g. report "savings" against what the same tokens would cost on a paid model.
+    table = PricingTable.from_json('{"openrouter/free": [0.15, 0.60], "some/model:free": [1.0, 2.0]}')
+    assert table.price_for("openrouter/free") == ModelPrice(0.15, 0.60)
+    assert table.price_for("some/model:free") == ModelPrice(1.0, 2.0)
+    assert table.price_for("another/model:free") == ModelPrice(0.0, 0.0)
+    assert table.estimate_cost("openrouter/free", 1_000_000, 1_000_000) == pytest.approx(0.75)
+
+
 @pytest.mark.parametrize(
     "raw",
     [
