@@ -3,7 +3,9 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
+      # Host ports are remapped so they do not clash with an existing local Redis/Postgres.
+      # The API talks to these services over the internal Compose network.
+      - "127.0.0.1:${REDIS_HOST_PORT:-6380}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -17,7 +19,7 @@ services:
       POSTGRES_PASSWORD: semcache
       POSTGRES_DB: semcache
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
