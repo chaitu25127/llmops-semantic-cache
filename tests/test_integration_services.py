@@ -4,6 +4,7 @@ Run with services up (e.g. ``docker compose up -d redis postgres``) and:
 
     RUN_INTEGRATION_TESTS=1 pytest tests/test_integration_services.py -v
 
+Defaults target the host ports published by docker-compose (6380 / 5433).
 Environment overrides: REDIS_URL, POSTGRES_DSN.
 """
 
@@ -28,9 +29,9 @@ async def test_real_redis_and_postgres_roundtrip():
         embedding_provider="mock",
         mock_llm_delay_ms=0,
         analytics_enabled=True,
-        redis_url=os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
+        redis_url=os.environ.get("REDIS_URL", "redis://127.0.0.1:6380/0"),
         postgres_dsn=os.environ.get(
-            "POSTGRES_DSN", "postgresql+asyncpg://semcache:semcache@localhost:5432/semcache"
+            "POSTGRES_DSN", "postgresql+asyncpg://semcache:semcache@127.0.0.1:5433/semcache"
         ),
         cache_key_prefix="semcache-itest",
         default_namespace="itest",
