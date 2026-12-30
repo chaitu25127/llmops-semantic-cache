@@ -1,0 +1,78 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: semcache
+      POSTGRES_PASSWORD: semcache
+      POSTGRES_DB: semcache
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U semcache -d semcache"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      args:
+        INSTALL_ML: ${INSTALL_ML:-false}
+    ports:
+      - "8000:8000"
+    environment:
+      # In-network storage endpoints (override anything in .env)
+      REDIS_URL: redis://redis:6379/0
+      POSTGRES_DSN: postgresql+asyncpg://semcache:semcache@postgres:5432/semcache
+      ANALYTICS_ENABLED: ${ANALYTICS_ENABLED:-true}
+      CACHE_ENABLED: ${CACHE_ENABLED:-true}
+      # Providers (read from .env / shell environment, defaults are offline mock mode)
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-mock}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.0}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-30}
+      LLM_MAX_RETRIES: ${LLM_MAX_RETRIES:-1}
+      MOCK_LLM_DELAY_MS: ${MOCK_LLM_DELAY_MS:-120}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-384}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-15}
+      # Cache behaviour
+      SIMILARITY_THRESHOLD: ${SIMILARITY_THRESHOLD:-0.85}
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-3600}
+      CACHE_TTL_MIN_SECONDS: ${CACHE_TTL_MIN_SECONDS:-10}
+      CACHE_TTL_MAX_SECONDS: ${CACHE_TTL_MAX_SECONDS:-604800}
+      CACHE_MAX_ENTRIES_PER_NAMESPACE: ${CACHE_MAX_ENTRIES_PER_NAMESPACE:-1000}
+      CACHE_KEY_PREFIX: ${CACHE_KEY_PREFIX:-semcache}
+      DEFAULT_NAMESPACE: ${DEFAULT_NAMESPACE:-default}
+      # Optional pricing overrides JSON string (may be empty)
+      PRICING_JSON: ${PRICING_JSON:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HF_HOME: /root/.cache/huggingface
+    volumes:
+      - hf_cache:/root/.cache/huggingface
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  hf_cache:
