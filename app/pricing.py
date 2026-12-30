@@ -37,6 +37,10 @@ class PricingTable:
                 merged[name.strip().lower()] = price
         self._prices = merged
         self._default = merged["default"]
+        # Free models cost $0 by default: OpenRouter's free model suffix ":free" and its
+        # auto-router "openrouter/free". An explicit PRICING_JSON entry still overrides this
+        # (useful for imputing a paid-equivalent baseline when reporting savings).
+        self._free = ModelPrice(0.0, 0.0)
         # Longest key first so "gpt-4o-mini-2024-07-18" matches "gpt-4o-mini" before "gpt-4o".
         self._model_keys = sorted((k for k in merged if k != "default"), key=len, reverse=True)
 
@@ -79,6 +83,8 @@ class PricingTable:
         key = (model or "").strip().lower()
         if key in self._prices and key != "default":
             return self._prices[key]
+        if key == "openrouter/free" or key.endswith(":free"):
+            return self._free
         for base in self._model_keys:
             if key.startswith(base):
                 return self._prices[base]
