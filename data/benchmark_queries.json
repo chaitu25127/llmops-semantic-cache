@@ -1,0 +1,99 @@
+{
+  "description": "Synthetic evaluation dataset for the semantic cache. For each group, the canonical query is sent first and must MISS (populating the cache). Each paraphrase is semantically equivalent and should HIT. The unrelated queries should MISS. Paraphrases differ only in function words / instruction verbs so the offline mock embedder can reproduce hits deterministically; with sentence-transformers they remain valid semantic paraphrases.",
+  "namespace": "benchmark",
+  "groups": [
+    {
+      "id": "france-capital",
+      "canonical": "What is the capital of France?",
+      "paraphrases": [
+        "Tell me the capital of France.",
+        "Name the capital of France.",
+        "What's the capital of France?"
+      ]
+    },
+    {
+      "id": "reverse-list-python",
+      "canonical": "How do I reverse a list in Python?",
+      "paraphrases": [
+        "Reverse a list in Python.",
+        "How can I reverse a list in Python?",
+        "How do you reverse a list in Python?"
+      ]
+    },
+    {
+      "id": "redis-semantic-cache",
+      "canonical": "How does semantic caching with Redis work?",
+      "paraphrases": [
+        "Explain semantic caching with Redis.",
+        "What is semantic caching with Redis?",
+        "Describe semantic caching with Redis."
+      ]
+    },
+    {
+      "id": "docker-compose-start",
+      "canonical": "How do I start containers with Docker Compose?",
+      "paraphrases": [
+        "Start containers with Docker Compose.",
+        "How can I start containers using Docker Compose?",
+        "How do you start containers with Docker Compose?"
+      ]
+    },
+    {
+      "id": "sql-join-difference",
+      "canonical": "What is the difference between an INNER JOIN and a LEFT JOIN in SQL?",
+      "paraphrases": [
+        "Explain the difference between INNER JOIN and LEFT JOIN in SQL.",
+        "What's the difference between INNER JOIN and LEFT JOIN in SQL?",
+        "Difference between INNER JOIN and LEFT JOIN in SQL?"
+      ]
+    },
+    {
+      "id": "jwt-authentication",
+      "canonical": "How does JWT authentication work?",
+      "paraphrases": [
+        "Explain JWT authentication.",
+        "What is JWT authentication?",
+        "Describe JWT authentication."
+      ]
+    },
+    {
+      "id": "http-vs-https",
+      "canonical": "What is the difference between HTTP and HTTPS?",
+      "paraphrases": [
+        "Explain the difference between HTTP and HTTPS.",
+        "What's the difference between HTTP and HTTPS?",
+        "Difference between HTTP and HTTPS?"
+      ]
+    },
+    {
+      "id": "graphql-rest-advantages",
+      "canonical": "What are the advantages of GraphQL over REST?",
+      "paraphrases": [
+        "List the advantages of GraphQL over REST.",
+        "Explain the advantages of GraphQL over REST.",
+        "What are the advantages of GraphQL compared to REST?"
+      ]
+    },
+    {
+      "id": "git-undo-commit",
+      "canonical": "How do I undo the last commit in Git?",
+      "paraphrases": [
+        "Undo the last commit in Git.",
+        "How can I undo the last commit in Git?",
+        "How do you undo the last commit in Git?"
+      ]
+    }
+  ],
+  "unrelated": [
+    "Write a Python function that merges two sorted lists.",
+    "What is the weather forecast for Paris tomorrow?",
+    "Explain how the TCP three-way handshake works.",
+    "What is the capital of Japan?",
+    "How do I install Docker on Ubuntu?",
+    "Give me a recipe for vegetarian lasagna.",
+    "Who painted the Mona Lisa?",
+    "How do I convert a JSON string to a dictionary in Python?",
+    "What is the boiling point of water at sea level?",
+    "How do banks calculate compound interest?"
+  ]
+}
