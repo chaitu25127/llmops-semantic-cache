@@ -8,7 +8,8 @@ records full analytics in **PostgreSQL** so you can evaluate hit rate, latency, 
 and estimated cost savings.
 
 Built with **Python, FastAPI, Redis, PostgreSQL and Docker**. Runs completely offline in mock mode
-(zero API keys) and switches to real providers through environment variables.
+(zero API keys) and switches to real providers through environment variables — including
+**OpenRouter's free models**, which need only a free OpenRouter API key.
 
 ---
 
@@ -25,9 +26,10 @@ Built with **Python, FastAPI, Redis, PostgreSQL and Docker**. Runs completely of
 | Cache-miss handling | Miss → LLM call → cost + token accounting → best-effort cache store → response; `cache: false` lets a client explicitly bypass lookup + store |
 | Evaluate hit rate, latency, token consumption and estimated API cost savings | `scripts/benchmark.py` (expected-hit precision/recall, hit rate, latency avg/p50/p95 hit vs miss, tokens consumed/saved, cost savings, cross-checked against `/v1/metrics`), `GET /v1/metrics`, `scripts/metrics_report.py`, `python -m sdk metrics` |
 | FastAPI + Redis + PostgreSQL + Docker | `app/main.py` / `app/api/routes.py`, `docker-compose.yml` (api + redis + postgres, healthchecks), `Dockerfile` |
+| Real LLM with zero paid credits | `LLM_PROVIDER=openrouter` uses OpenRouter's free models (`openrouter/free` auto-router by default, or pin any `:free` model) — see [OpenRouter free models](#1-openrouter-free-models-recommended) |
 
 Beyond the resume bullets: namespaces (per app/tenant), LRU eviction per namespace, thin Python SDK + CLI,
-auto-generated Swagger docs, 124 automated tests (123 offline + 1 real-services integration test), graceful degradation everywhere.
+auto-generated Swagger docs, 138 automated tests (137 offline + 1 real-services integration test), graceful degradation everywhere.
 
 ---
 
@@ -86,6 +88,11 @@ Default mode is **offline mock mode**:
 - `LLM_PROVIDER=mock` — deterministic fake LLM with a simulated 120 ms latency (`MOCK_LLM_DELAY_MS`),
 - `EMBEDDING_PROVIDER=mock` — zero-dependency hashed lexical embeddings (`mock:384`),
 - PostgreSQL and Redis are real, so the complete flow is exercised.
+
+> **Want a real LLM without paying?** Jump to [OpenRouter free models](#1-openrouter-free-models-recommended):
+> set `LLM_PROVIDER=openrouter`, paste a free key from <https://openrouter.ai/keys>, and run
+> `docker compose up -d`. With `LLM_MODEL` empty the app uses `openrouter/free` (auto-selects any
+> available free model); the Redis + PostgreSQL stack, benchmark and cache behaviour stay the same.
 
 Swagger UI: <http://localhost:8000/docs> · ReDoc: <http://localhost:8000/redoc>
 
@@ -162,10 +169,89 @@ docker compose down -v     # also deletes the PostgreSQL volume (clean slate)
 Everything is driven by environment variables (put them in `.env` next to `docker-compose.yml`;
 Compose interpolates `.env` into the `api` container, and the host process reads it too).
 
-### 1. Real LLM — any OpenAI-compatible API
+### 1. OpenRouter free models (recommended)
 
-Works with OpenAI, Azure-compatible gateways, Groq, OpenRouter, Together, vLLM, LM Studio,
-Ollama's OpenAI endpoint, … Set `OPENAI_BASE_URL` for non-OpenAI endpoints:
+[OpenRouter](https://openrouter.ai) exposes an OpenAI-compatible API with a rotating catalogue of
+**free models** (ids ending in `:free`, plus the `openrouter/free` auto-router). This project has
+first-class support for it: set `LLM_PROVIDER=openrouter` and provide a free API key.
+
+1. Create a free key at <https://openrouter.ai/keys>.
+2. Set these values in `.env`:
+
+```dotenv
+LLM_PROVIDER=openrouter
+OPENROUTER_API_KEY=sk-or-v1-...    # paste your free OpenRouter key here
+# Leave LLM_MODEL empty to use "openrouter/free" (auto-router across available free models),
+# or pin a specific free model:
+# LLM_MODEL=z-ai/glm-5.3:free
+LLM_TIMEOUT_SECONDS=60
+```
+
+3. Recreate the API container and check health:
+
+```bash
+docker compose up -d
+curl -s http://localhost:8000/health
+# -> components.llm_provider = "openrouter", components.llm_model = "openrouter/free"
+```
+
+The first (miss) request calls OpenRouter and stores the answer + embedding in Redis; a paraphrased
+query is then served from Redis without another OpenRouter call. `/v1/chat` responses carry the
+`model` (`openrouter/free` or your pinned id), OpenRouter's reported token usage and the request id.
+The container fails fast with a clear message if `OPENROUTER_API_KEY` is missing.
+
+**Free models listed by OpenRouter at the time of writing (checked 2026-12-30).** The catalogue
+changes often — run the helper to get the live list from OpenRouter's public models API (no key needed):
+
+```bash
+python scripts/openrouter_free_models.py     # or: docker compose exec api python scripts/openrouter_free_models.py
+```
+
+```text
+MODEL ID                                            CONTEXT  NAME
+--------------------------------------------------  -------  ------------------------
+openrouter/free                                     200K     auto-router: picks any available free model
+google/gemma-4-26b-a4b-it:free                      262K     Google: Gemma 4 26B A4B  (free)
+google/gemma-4-31b-it:free                          262K     Google: Gemma 4 31B (free)
+liquid/lfm-3-1.7b:free                              262K     LiquidAI: LFM3-1.7B (free)
+nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free  256K     NVIDIA: Nemotron 3 Nano Omni (free)
+nvidia/nemotron-3-ultra-550b-a55b:free              1.0M     NVIDIA: Nemotron 3 Ultra (free)
+nvidia/nemotron-3.5-lightning:free                  1.0M     NVIDIA: Nemotron 3.5 Lightning (free)
+nvidia/nemotron-3.5-super-vl:free                   1.0M     NVIDIA: Nemotron 3.5 Super VL (free)
+particle-ai/particle-1:free                         1.0M     Particle AI: Particle-1 (free)
+prime-intellect/intellect-4:free                    1.0M     Prime Intellect: INTELLECT-4 (free)
+recursive/flint-v1.1:free                           262K     Recursive: Flint 1.1 (free)
+scaledown/toolcall:free                             1.0M     ScaleDown: Toolcall (free)
+z-ai/glm-5.3:free                                   1.0M     Z.ai: GLM 5.3 (free)
+~recursive/flint-latest:free                        262K     Recursive: Flint Latest (free)
+~z-ai/glm-latest:free                               1.0M     Z.ai: GLM Latest (free)
+```
+
+Things to know about OpenRouter free models:
+
+- **Rate limits:** 50 free-model requests/day on a new account, or 1,000/day after purchasing at
+  least 10 credits (per OpenRouter's FAQ). The benchmark needs only 19 LLM calls for its 46 queries
+  (the other 27 are cache hits), so it fits in the 50/day tier — and the cache means repeated or
+  paraphrased queries never consume your daily quota.
+- **Timeouts:** free reasoning models (GLM 5.3, Nemotron Ultra, …) can be slow; `LLM_TIMEOUT_SECONDS=60`
+  is the default in `.env.example` and Compose. Raise it if you hit timeouts.
+- **Availability:** free endpoints come and go and can return `429` (rate-limited) or `404` (model
+  offline). Transient `429`/5xx errors are retried (`LLM_MAX_RETRIES`). If a pinned `:free` model is
+  unavailable, pin another id from the live list or leave `LLM_MODEL` empty to use `openrouter/free`.
+- **Pricing / savings:** `:free` models and `openrouter/free` are priced at **$0**, so
+  `estimated_cost_usd` and `estimated_savings_usd` are `0.0` while **token savings are still
+  recorded**. To express savings against a paid equivalent, override that model's price — e.g.
+  `PRICING_JSON={"openrouter/free": [0.15, 0.60]}` — or use a paid model.
+- **Privacy:** free endpoints may log prompts for training (OpenRouter asks you to opt in to free
+  endpoints in its privacy settings). Don't send sensitive data; use paid/ZDR models for that.
+- **Cache scope:** the model id is part of the cache scope, so answers cached under
+  `openrouter/free` are not served to a request pinned to `z-ai/glm-5.3:free`.
+- **Embeddings are separate:** they stay local/mock unless you set `EMBEDDING_PROVIDER=openai`.
+
+### 2. Any other OpenAI-compatible API
+
+Works with OpenAI, Azure-compatible gateways, Groq, Together, vLLM, LM Studio, Ollama's OpenAI
+endpoint, … Set `OPENAI_BASE_URL` for non-OpenAI endpoints:
 
 ```dotenv
 LLM_PROVIDER=openai
@@ -182,7 +268,7 @@ curl -s http://localhost:8000/health   # components.llm_provider should be "open
 `LLM_MODEL` must exist in the price table for accurate cost estimates — otherwise the `default`
 price is used. Update prices with `PRICING_JSON` (see [Cost model](#cost-model)).
 
-### 2. Real semantic embeddings — local sentence-transformers
+### 3. Real semantic embeddings — local sentence-transformers
 
 `EMBEDDING_PROVIDER=sentence_transformers` runs `all-MiniLM-L6-v2` locally (no embedding API
 costs, true semantic matching of synonyms and rephrasings).
@@ -208,7 +294,7 @@ docker compose up --build -d    # rebuild needed because INSTALL_ML changed
 > entries written with another embedder are never compared with new vectors. Purge them with
 > `python -m sdk invalidate --flush-all` or let their TTL expire.
 
-### 3. Real embeddings via API (optional)
+### 4. Real embeddings via API (optional)
 
 ```dotenv
 EMBEDDING_PROVIDER=openai
@@ -232,9 +318,11 @@ Default list prices (USD per 1M tokens, **estimates** — verify current prices 
 | `gpt-4.1-nano` | 0.10 | 0.40 |
 | `gpt-3.5-turbo` | 0.50 | 1.50 |
 | `default` (fallback, also used by unknown models) | 0.15 | 0.60 |
+| OpenRouter free models (`*:free`, `openrouter/free`) | 0.00 | 0.00 |
 
-Model lookup is exact first, then longest-prefix (so `gpt-4o-mini-2024-07-18` maps to
-`gpt-4o-mini`), then `default`. Override or extend with `PRICING_JSON`:
+Model lookup is exact first, then free-model patterns (`*:free`, `openrouter/free` → $0), then
+longest-prefix (so `gpt-4o-mini-2024-07-18` maps to `gpt-4o-mini`), then `default`. Override or
+extend with `PRICING_JSON` (explicit entries also override the $0 default for free model ids):
 
 ```dotenv
 PRICING_JSON={"gpt-4o-mini": [0.15, 0.60], "my-model": [0.50, 1.50], "default": [0.20, 0.80]}
@@ -270,13 +358,14 @@ uvicorn app.main:app --reload --port 8000
 ### Tests
 
 ```bash
-pytest                                   # 124 collected: 123 pass, 1 gated integration test skipped
+pytest                                   # 138 collected: 137 pass, 1 gated integration test skipped
 ```
 
 - Unit tests: vector similarity, mock embeddings, pricing, Redis cache store (via `fakeredis`:
   threshold boundary, scope isolation, TTL expiry, LRU eviction, invalidation modes, stats/listing),
   service orchestration with fallbacks, OpenAI-compatible client via `httpx.MockTransport`
-  (retries, 4xx, malformed payloads).
+  (retries, 4xx, malformed payloads), OpenRouter defaults / headers / factory validation and the
+  free-model listing helper.
 - API tests: the real FastAPI app in-process via ASGI + `fakeredis` + mocked LLM (chat flow,
   validation, namespaces, cache endpoints, metrics, 502 errors, Redis outage degradation).
 - Gated integration test against **real Redis + PostgreSQL** (run after `docker compose up -d redis postgres`; it defaults to `127.0.0.1:6380` and `127.0.0.1:5433`, override with `REDIS_URL` / `POSTGRES_DSN`):
@@ -288,7 +377,7 @@ RUN_INTEGRATION_TESTS=1 pytest tests/test_integration_services.py -v
 $env:RUN_INTEGRATION_TESTS="1"; .\.venv\Scripts\python.exe -m pytest tests/test_integration_services.py -v
 ```
 
-Verified locally: `123 passed, 1 skipped` without services, and `124 passed` with `RUN_INTEGRATION_TESTS=1` against the running Compose stack.
+Verified locally: `137 passed, 1 skipped` without services, and `138 passed` with `RUN_INTEGRATION_TESTS=1` against the running Compose stack.
 
 ---
 
@@ -298,12 +387,16 @@ All settings are environment variables (or `.env`), case-insensitive. Invalid va
 
 | Variable | Default | Description |
 |---|---|---|
-| `LLM_PROVIDER` | `mock` | `mock` (offline) or `openai` (any OpenAI-compatible `/chat/completions`) |
+| `LLM_PROVIDER` | `mock` | `mock` (offline), `openai` (any OpenAI-compatible `/chat/completions`), or `openrouter` (OpenRouter free models) |
 | `OPENAI_API_KEY` | *(empty)* | Required for `LLM_PROVIDER=openai` (also used by `EMBEDDING_PROVIDER=openai`) |
-| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL for chat completions and embeddings |
-| `LLM_MODEL` | `gpt-4o-mini` | Default model when a request omits `model` |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Base URL for `LLM_PROVIDER=openai` chat completions and `EMBEDDING_PROVIDER=openai` embeddings |
+| `OPENROUTER_API_KEY` | *(empty)* | Required for `LLM_PROVIDER=openrouter`; create a free key at <https://openrouter.ai/keys> |
+| `OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | OpenRouter API base URL |
+| `OPENROUTER_SITE_URL` | *(empty)* | Optional OpenRouter attribution header (`HTTP-Referer`) |
+| `OPENROUTER_APP_TITLE` | `LLMOps Semantic Cache` | Optional OpenRouter attribution header (`X-Title`) |
+| `LLM_MODEL` | `openrouter/free` for `openrouter`; `gpt-4o-mini` for `mock`/`openai` | Default model when a request omits `model`. Empty/unset → provider default; pin e.g. `z-ai/glm-5.3:free` |
 | `LLM_TEMPERATURE` | `0.0` | Default sampling temperature; part of the cache scope |
-| `LLM_TIMEOUT_SECONDS` | `30` | Upstream request timeout |
+| `LLM_TIMEOUT_SECONDS` | `60` | Upstream request timeout |
 | `LLM_MAX_RETRIES` | `1` | Extra attempts for network errors / 408 / 409 / 429 / 5xx (exponential backoff) |
 | `MOCK_LLM_DELAY_MS` | `0` (`120` in `.env.example`/Compose) | Simulated latency of the mock LLM; makes offline latency comparisons meaningful |
 | `EMBEDDING_PROVIDER` | `mock` | `mock`, `sentence_transformers`, or `openai` |
@@ -323,7 +416,7 @@ All settings are environment variables (or `.env`), case-insensitive. Invalid va
 | `CACHE_MAX_ENTRIES_PER_NAMESPACE` | `1000` | Live entries kept per namespace; least-recently-used entries are evicted |
 | `CACHE_KEY_PREFIX` | `semcache` | Redis key prefix |
 | `DEFAULT_NAMESPACE` | `default` | Namespace used when a request omits `namespace` |
-| `PRICING_JSON` | *(none)* | JSON overrides for the price table |
+| `PRICING_JSON` | *(none)* | JSON overrides for the price table (also overrides the $0 price of free models, e.g. to impute a paid-equivalent baseline) |
 | `LOG_LEVEL` | `INFO` | Python logging level |
 | `INSTALL_ML` | `false` | **Build-time** Docker arg: install CPU PyTorch + sentence-transformers |
 
@@ -456,7 +549,7 @@ completed requests; bypassed requests count as misses and in `cache_bypasses`).
 
 `200` with `status: "ok"` when Redis answers, `"degraded"` otherwise. `components` reports
 `redis`, `postgres`, `analytics_backend` (`postgres` | `memory`), `analytics_init_error`,
-`llm_provider`, `embedding_provider`, `embedding_signature`, `cache_enabled`.
+`llm_provider`, `llm_model`, `embedding_provider`, `embedding_signature`, `cache_enabled`.
 
 ---
 
@@ -623,6 +716,11 @@ Latency misses (ms) : avg 127.14 | p50 127.20 | p95 129.54
 - **With real providers** (`sentence_transformers` + an OpenAI-compatible LLM) the same script and
   dataset work unchanged, and you can add harder paraphrases / your own traffic. Hit rate then
   depends on your query distribution and threshold.
+- **With OpenRouter free models** the benchmark still measures hit rate, latency and token savings,
+  and every cache hit saves a free-tier request from your daily quota (50/day, or 1,000/day with ≥10
+  credits). Because `:free` models cost $0, `estimated_cost_usd` / `estimated_savings_usd` report
+  `$0.00`; set `PRICING_JSON={"openrouter/free": [0.15, 0.60]}` (or your pinned model id) if you want
+  to value the saved tokens at a paid model's price.
 - **Savings** are estimated from the configured price table and the real token counts reported by
   your provider: `saved tokens` are the tokens the avoided call would have used, and
   `savings %` = savings / baseline without cache. Examples with illustrative pricing: saving 45% of
@@ -736,7 +834,8 @@ scope/namespace/TTL design carries over.
 ├── sdk/                         # SemanticCacheClient, reporting, `python -m sdk` CLI
 ├── scripts/
 │   ├── benchmark.py             # evaluation / benchmark runner
-│   └── metrics_report.py        # print metrics + cache stats + health
+│   ├── metrics_report.py        # print metrics + cache stats + health
+│   └── openrouter_free_models.py # list OpenRouter's currently free chat models
 ├── data/benchmark_queries.json  # synthetic evaluation dataset
 ├── tests/                       # pytest suite (unit, API, gated integration)
 ├── docker-compose.yml           # api + redis + postgres with healthchecks
@@ -758,6 +857,11 @@ scope/namespace/TTL design carries over.
 | `/health` shows `"status": "degraded"`, `redis: false` | Redis container not running yet (`docker compose ps`, `docker compose logs redis`). Chats still work via LLM fallback. |
 | `/health` shows `postgres: false` and `analytics_backend: "memory"` | PostgreSQL was unreachable at startup (`analytics_init_error` has the reason). Metrics work in-memory per process; restart the API after fixing Postgres (`docker compose restart api`). |
 | `LLM_PROVIDER=openai requires OPENAI_API_KEY` at startup | Set `OPENAI_API_KEY` in `.env` (or switch back to `LLM_PROVIDER=mock`). |
+| `LLM_PROVIDER=openrouter requires OPENROUTER_API_KEY` at startup | Create a free key at <https://openrouter.ai/keys>, put it in `.env` as `OPENROUTER_API_KEY=sk-or-v1-...`, then `docker compose up -d`. |
+| OpenRouter returns `429` / API returns `502` with a rate-limit message | Free-model quota reached (50 requests/day, or 1,000/day with ≥10 credits) or a transient per-minute limit. Wait for the reset, purchase credits, pin another free model, or use `LLM_PROVIDER=mock`. Cache hits don't consume quota. |
+| OpenRouter returns `404` / `No endpoints found for <model>` | The pinned free model is temporarily/currently unavailable. Run `python scripts/openrouter_free_models.py`, pick another id, or leave `LLM_MODEL=` empty to use `openrouter/free`. |
+| Chat through OpenRouter shows `estimated_cost_usd: 0` / `estimated_savings_usd: 0` | Expected for `:free` models and `openrouter/free` (price is $0). Token savings are still reported; set `PRICING_JSON` to impute a paid-equivalent price if you want a dollar figure. |
+| OpenRouter `401` / `User not found` | `OPENROUTER_API_KEY` is missing, mistyped, or revoked — issue a new key at <https://openrouter.ai/keys> and recreate the container. |
 | `EMBEDDING_PROVIDER=sentence_transformers requires the optional ML dependencies` | Local: `pip install -r requirements-ml.txt`. Docker: set `INSTALL_ML=true` and `docker compose up --build -d` (first build is slow; model is downloaded on first use/warmup). |
 | Docker build with `INSTALL_ML=true` is huge/slow | Expected: PyTorch CPU wheel + sentence-transformers. Use mock embeddings for the lightweight demo, or run the API locally with ML extras while Redis/Postgres stay in Docker. |
 | Port already in use (8000 / 6380 / 5433) | Redis and PostgreSQL are published on host ports **6380** and **5433** by default to avoid clashing with a local 6379/5432. Change `REDIS_HOST_PORT` / `POSTGRES_HOST_PORT` in `.env` (and the matching `REDIS_URL` / `POSTGRES_DSN` for host-local dev) or free port 8000. |
